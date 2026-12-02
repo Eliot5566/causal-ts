@@ -125,10 +125,10 @@ def test_registered_custom_test_is_checked_and_can_declare_options(data):
         assert test.bandwidth == 2.0
         assert _unknown_warnings(caught) == []
 
-        _test, caught = _build("_unknown_kwargs_probe", data, bandwdith=2.0)
+        _test, caught = _build("_unknown_kwargs_probe", data, band_width=2.0)
         unknown = _unknown_warnings(caught)
         assert len(unknown) == 1
-        assert "'bandwdith'" in str(unknown[0].message)
+        assert "'band_width'" in str(unknown[0].message)
         assert "'bandwidth'" in str(unknown[0].message)
     finally:
         _REGISTRY.pop("_unknown_kwargs_probe", None)
