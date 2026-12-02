@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import csv
+import difflib
 import hashlib
+import inspect
 import operator
 import os
 import time
+import warnings
 from collections.abc import Iterable
 from hashlib import sha1
 
@@ -240,6 +243,16 @@ class CIT_Base(object):
                 int(n_rows),
             )
 
+    #: Options a subclass reads from ``**kwargs`` itself after passing them on
+    #: to ``CIT_Base.__init__``, so they are not reported as unknown. Declare
+    #: them in a subclass (or a registered custom test) that takes options this
+    #: way; options named in an ``__init__`` signature need no declaration.
+    _kwarg_options = frozenset()
+
+    #: Options that callers pass to every test, such as the CLI's ``device``,
+    #: and that a test without them may ignore without a warning.
+    _shared_kwarg_options = frozenset({"device"})
+
     def __init__(
         self,
         data=None,
@@ -276,6 +289,7 @@ class CIT_Base(object):
         # (see _canonical_query / _test_seed). Off by default so p-values stay
         # those of earlier releases.
         self._order_independent = bool(kwargs.pop("order_independent", False))
+        self._warn_unknown_kwargs(kwargs)
 
         self.cache_dir = cache_dir
         self.pvalue_cache = {}
@@ -305,6 +319,51 @@ class CIT_Base(object):
                     ).to_csv(self.cache_file, index=False)
         else:
             self.cache_file = None
+
+    def _known_kwarg_names(self):
+        """Option names this test takes: declared kwarg options and the named
+        parameters of every ``__init__`` along its MRO."""
+        names = set(self._shared_kwarg_options) | {"min_samples", "order_independent"}
+        for klass in type(self).__mro__:
+            names |= set(klass.__dict__.get("_kwarg_options", ()))
+            init = klass.__dict__.get("__init__")
+            if init is None:
+                continue
+            try:
+                params = inspect.signature(init).parameters.values()
+            except (TypeError, ValueError):
+                continue
+            names |= {
+                p.name
+                for p in params
+                if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+                and p.name != "self"
+            }
+        return names
+
+    def _warn_unknown_kwargs(self, kwargs):
+        """Warn about keyword arguments that no constructor uses.
+
+        They used to be dropped silently, so a misspelled option (``widht_x``)
+        or another test's spelling (``nperms`` for RCOT's ``nperm``) left the
+        default in place without telling the caller.
+        """
+        known = self._known_kwarg_names()
+        unknown = sorted(k for k in kwargs if k not in known)
+        if not unknown:
+            return
+        parts = []
+        for key in unknown:
+            close = difflib.get_close_matches(key, sorted(known), n=1)
+            parts.append(
+                f"{key!r} (did you mean {close[0]!r}?)" if close else repr(key)
+            )
+        warnings.warn(
+            f"{type(self).__name__} ignores unknown keyword argument(s): "
+            f"{', '.join(parts)}. They have no effect.",
+            UserWarning,
+            stacklevel=3,
+        )
 
     @property
     def _oi_tag(self):

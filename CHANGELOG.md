@@ -80,6 +80,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+* CI tests now warn (`UserWarning`) about keyword arguments that no constructor uses,
+  naming each key and suggesting a close valid spelling, instead of silently keeping the
+  default: for example RCOT's `nperms` (it takes `nperm`), KCI's `nperm` or `widht_x`, or
+  PCM's `regressor`. `device` is still accepted by every test. A subclass or registered
+  custom test that reads options from `**kwargs` after passing them to `CIT_Base` lists
+  them in `_kwarg_options`.
 * With missing values, an untestable CI query is no longer read as independence:
   CDNOTS, CDNOTS+ and PCMCI keep the adjacency, Cedar skips the decision, and the
   queries are listed in `result.untested_queries` (for PCMCI, the CLI's `summary.json`
